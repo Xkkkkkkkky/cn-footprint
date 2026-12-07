@@ -12,7 +12,7 @@
   const groups = ["华北", "东北", "华东", "华中", "华南", "西南", "西北"];
   const descending = [5, 4, 3, 2, 1, 0];
   const levels = [
-    { value: 0, label: "没去过", description: "尚无到访记录" },
+    { value: 0, label: "未达", description: "尚无到访记录" },
     { value: 1, label: "路过", color: "#88AEFF", description: "仅经过" },
     { value: 2, label: "到达", color: "#A8FFBE", description: "出差/换乘/休息，未游玩" },
     { value: 3, label: "游玩", color: "#FFE57E", description: "曾在当地游览或度假" },
