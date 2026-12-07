@@ -1,4 +1,4 @@
-# 中国足迹
+# 中国足迹地图
 
 在中国地图上标记到访过的地区，记录、备份并导出分享自己的足迹。
 
@@ -24,15 +24,10 @@
 - **统计**：共 476 个可标注地区（333 个地级行政区、30 个省直辖县级单位、86 个直辖市区县、27 个港澳台分区）。
 - **隐私**：所有数据处理均在浏览器本地完成，不上传服务器。
 
-## 使用
-
-纯静态网页，直接用浏览器打开 `index.html` 即可使用（或运行 `python3 -m http.server` 本地访问）。
-
-- 快捷操作：数字键 `0`～`5` 打分或切换画笔，`Ctrl / ⌘ + Z` 撤销，画笔模式下右键/中键拖拽平移地图。
 
 ## 数据工具（`tools/build-atlas.py`）
 
-仅依赖 Python 3 标准库，用于校验并打包前端静态数据 `data/atlas-data.js`，同时按所属省份合并地区边界生成严密对齐的省级边界。
+校验并打包前端静态数据，同时按所属省份合并地区边界生成严密对齐的省级边界。
 
 ```bash
 # 从 DataV 省级 GeoJSON（仅读取名称与中心坐标）+ 本地地区 GeoJSON 构建
@@ -62,8 +57,8 @@ python3 tools/build-atlas.py --from-atlas data/atlas-data.js
 
 ## 参考与致谢
 
-- 参考来源：[china-ex（中国制霸生成器）](https://github.com/itorr/china-ex)
-- 参考来源：[制县传说](https://zhung.com.tw/japanex/)
+- 参考来源1：[china-ex（中国制霸生成器）](https://github.com/itorr/china-ex)
+- 参考来源2：[制县传说](https://zhung.com.tw/japanex/)
 - 地图数据：[阿里云 DataV.GeoAtlas](https://datav.aliyun.com/portal/school/atlas/area_selector)
 
 ## AI声明
