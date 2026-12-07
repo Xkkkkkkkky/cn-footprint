@@ -1,0 +1,274 @@
+(() => {
+  "use strict";
+
+  const appId = "cn-footprint";
+  const maxTrackBytes = 16 * 1024 * 1024;
+  const maxImportBytes = 64 * 1024 * 1024;
+  const pointsPerBatch = 1000;
+  const longitudes = new Set(["lon", "lng", "longitude", "经度"]);
+  const latitudes = new Set(["lat", "latitude", "纬度"]);
+  const numberPattern = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+
+  function withoutBom(text) {
+    return text.replace(/^\uFEFF/, "");
+  }
+
+  function buildBackup(title, ratings) {
+    return {
+      version: 1,
+      app: appId,
+      title,
+      ratings: Object.fromEntries(ratings),
+    };
+  }
+
+  function isRecord(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+  }
+
+  function parseBackup(text, validIds) {
+    let backup;
+    try {
+      backup = JSON.parse(withoutBom(text));
+    } catch {
+      throw new Error("无法读取备份，文件内容需要是有效的 JSON。");
+    }
+
+    if (!isRecord(backup) || backup.app !== appId || backup.version !== 1 ||
+        typeof backup.title !== "string" || !isRecord(backup.ratings)) {
+      throw new Error("此文件不是受支持的中国足迹备份。");
+    }
+
+    const ratings = new Map();
+    let skipped = 0;
+    for (const [id, score] of Object.entries(backup.ratings)) {
+      if (!Number.isInteger(score) || score < 0 || score > 5) {
+        throw new Error("备份中有无效评分，足迹评分须为 0 到 5 的整数。");
+      }
+      if (validIds.has(id)) {
+        ratings.set(id, score);
+      } else {
+        skipped++;
+      }
+    }
+    return { title: backup.title, ratings, skipped };
+  }
+
+  function coordinate(value, limit) {
+    const raw = value?.trim();
+    if (!raw || !numberPattern.test(raw)) return null;
+    const number = Number(raw);
+    return Math.abs(number) <= limit ? number : null;
+  }
+
+  function* gpxPoints(text) {
+    const xml = new DOMParser().parseFromString(text, "application/xml");
+    if (xml.getElementsByTagNameNS("*", "parsererror").length ||
+        xml.documentElement?.localName !== "gpx") {
+      throw new Error("无法读取 GPX 文件，请检查文件格式。");
+    }
+
+    const trackPointNames = new Set(["trkpt", "rtept", "wpt"]);
+    const elements = xml.documentElement.getElementsByTagName("*");
+    for (const element of elements) {
+      if (trackPointNames.has(element.localName)) {
+        yield [element.getAttribute("lon"), element.getAttribute("lat")];
+      }
+    }
+  }
+
+  function* delimitedRows(text, delimiter) {
+    let row = [];
+    let field = "";
+    let quoted = false;
+    let closedQuote = false;
+
+    for (let i = 0; i < text.length; i++) {
+      const char = text[i];
+      if (quoted) {
+        if (char === '"' && text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else if (char === '"') {
+          quoted = false;
+          closedQuote = true;
+        } else {
+          field += char;
+        }
+      } else if (char === delimiter || char === "\r" || char === "\n") {
+        row.push(field);
+        field = "";
+        closedQuote = false;
+        if (char !== delimiter) {
+          if (char === "\r" && text[i + 1] === "\n") i++;
+          yield row;
+          row = [];
+        }
+      } else if (closedQuote) {
+        if (char !== " " && char !== "\t") {
+          throw new Error("表格中带引号字段的结尾无效。");
+        }
+      } else if (char === '"' && !field.trim()) {
+        quoted = true;
+        field = "";
+      } else {
+        field += char;
+      }
+    }
+
+    if (quoted) throw new Error("表格中有未闭合的引号。");
+    if (row.length || field.length || closedQuote) yield [...row, field];
+  }
+
+  function tableDelimiter(text, extension) {
+    const firstLine = text.trimStart().split(/\r\n|[\r\n]/, 1)[0];
+    let quoted = false;
+    let tabs = 0;
+    let commas = 0;
+
+    for (const char of firstLine) {
+      if (char === '"') quoted = !quoted;
+      if (!quoted && char === "\t") tabs++;
+      if (!quoted && char === ",") commas++;
+    }
+    if (tabs && !commas) return "\t";
+    if (commas && !tabs) return ",";
+    return extension === "tsv" ? "\t" : ",";
+  }
+
+  function* tablePoints(text, extension) {
+    const rows = delimitedRows(text, tableDelimiter(text, extension));
+    let header = rows.next();
+    while (!header.done && header.value.every((field) => !field.trim())) {
+      header = rows.next();
+    }
+
+    const columns = (header.value ?? []).map((field) => field.trim().toLowerCase());
+    const lonIndex = columns.findIndex((name) => longitudes.has(name));
+    const latIndex = columns.findIndex((name) => latitudes.has(name));
+    if (lonIndex < 0 || latIndex < 0) {
+      throw new Error("表格首行须包含经度和纬度列，例如 lon 和 lat。");
+    }
+
+    for (const row of rows) yield [row[lonIndex], row[latIndex]];
+  }
+
+  async function readTracks(files, pick, onProgress) {
+    const sources = Array.from(files);
+    if (sources.reduce((bytes, file) => bytes + file.size, 0) > maxImportBytes) {
+      throw new Error("所选轨迹文件合计超过 64 MB，请分批导入。");
+    }
+
+    const ids = new Set();
+    let points = 0;
+    let matched = 0;
+    let scanned = 0;
+    for (const [index, file] of sources.entries()) {
+      const extension = file.name.split(".").pop().toLowerCase();
+      if (!["gpx", "csv", "tsv"].includes(extension)) {
+        throw new Error(`“${file.name}”格式不受支持，请选择 GPX、CSV 或 TSV 文件。`);
+      }
+      if (file.size > maxTrackBytes) {
+        throw new Error(`“${file.name}”超过 16 MB，请拆分文件后导入。`);
+      }
+
+      onProgress?.(`正在读取第 ${index + 1}/${sources.length} 个文件…`);
+      try {
+        const text = withoutBom(await file.text());
+        const records = extension === "gpx" ? gpxPoints(text) : tablePoints(text, extension);
+
+        for (const [rawLon, rawLat] of records) {
+          const lon = coordinate(rawLon, 180);
+          const lat = coordinate(rawLat, 90);
+          if (lon !== null && lat !== null) {
+            points++;
+            const id = pick(lon, lat);
+            if (id != null) {
+              ids.add(id);
+              matched++;
+            }
+          }
+
+          scanned++;
+          if (scanned % pointsPerBatch === 0) {
+            onProgress?.(`已处理 ${scanned.toLocaleString("zh-CN")} 行或轨迹点，匹配 ${ids.size} 个地区…`);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+          }
+        }
+      } catch (error) {
+        throw new Error(`“${file.name}” · ${error.message}`);
+      }
+    }
+
+    return { ids, points, matched };
+  }
+
+  function renderShareCard({
+    map, title, scope, scopeName, levels, counts, score, total, marked, viewWidth, viewHeight,
+  }) {
+    const width = 1600;
+    const margin = 60;
+    const mapWidth = width - margin * 2;
+    const currentAspect = viewWidth / viewHeight;
+    const aspect = scope === "current" && Number.isFinite(currentAspect) && currentAspect > 0
+      ? currentAspect
+      : 1.4;
+    const mapHeight = Math.round(mapWidth / aspect);
+    const mapTop = 252;
+    const legendTop = mapTop + mapHeight + 68;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = legendTop + 122;
+
+    const ctx = canvas.getContext("2d");
+    const fontFamily = '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
+    const ink = "#19392e";
+    const muted = "#526a60";
+    ctx.fillStyle = "#fbf8f1";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.textBaseline = "top";
+
+    ctx.fillStyle = muted;
+    ctx.font = `500 28px ${fontFamily}`;
+    ctx.fillText(scopeName || (scope === "current" ? "当前范围" : "全国"), margin, 56, mapWidth);
+    ctx.fillStyle = ink;
+    ctx.font = `700 64px ${fontFamily}`;
+    ctx.fillText(title || "中国足迹", margin, 100, mapWidth);
+    ctx.font = `600 30px ${fontFamily}`;
+    ctx.fillText(`总分 ${score.toLocaleString("zh-CN")}`, margin, 187);
+    ctx.fillStyle = muted;
+    ctx.font = `500 30px ${fontFamily}`;
+    ctx.fillText(`已标注 ${marked} / ${total}`, margin + 280, 187, mapWidth - 280);
+
+    const mapCanvas = document.createElement("canvas");
+    mapCanvas.width = mapWidth;
+    mapCanvas.height = mapHeight;
+    map.render(mapCanvas, { scope });
+    ctx.drawImage(mapCanvas, margin, mapTop);
+
+    ctx.strokeStyle = "#dbdfd5";
+    ctx.beginPath();
+    ctx.moveTo(margin, legendTop - 24);
+    ctx.lineTo(width - margin, legendTop - 24);
+    ctx.stroke();
+
+    const legendWidth = mapWidth / levels.length;
+    for (const [index, level] of levels.entries()) {
+      const x = margin + index * legendWidth;
+      ctx.fillStyle = level.color;
+      ctx.fillRect(x, legendTop + 3, 24, 24);
+      ctx.strokeStyle = "#00000022";
+      ctx.strokeRect(x, legendTop + 3, 24, 24);
+      ctx.fillStyle = ink;
+      ctx.font = `600 27px ${fontFamily}`;
+      ctx.fillText(level.label, x + 37, legendTop, legendWidth - 49);
+      ctx.fillStyle = muted;
+      ctx.font = `500 25px ${fontFamily}`;
+      ctx.fillText(`${level.value} 分 · ${counts[level.value] ?? 0} 个地区`, x, legendTop + 45, legendWidth - 12);
+    }
+
+    return canvas;
+  }
+
+  window.ChinaFootprintIO = { buildBackup, parseBackup, readTracks, renderShareCard };
+})();

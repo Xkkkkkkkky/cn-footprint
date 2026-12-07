@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="在中国地图上标记到访过的地区，记录、备份和分享自己的足迹。">
+  <meta name="theme-color" content="#f6f5ef">
+  <title>中国足迹</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%231d4739'/%3E%3Cpath d='M20 32Q9 22 11 15a9.3 9.3 0 0 1 18 0q2 7-9 17Z' fill='none' stroke='%23fff8df' stroke-width='2'/%3E%3Ccircle cx='20' cy='17' r='3' fill='%23f3c976'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./data/atlas-data.js"></script>
+  <script defer src="./map.js"></script>
+  <script defer src="./io.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M19 10c0 5-7 11-7 11s-7-6-7-11a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.4"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="m4 16 4-4 4 4 3.5-3.5 5 5"/><circle cx="14.5" cy="9" r="1"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H5m6-6-6 6 6 6"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 5 4 10l5 5m-5-5h10a5 5 0 0 1 0 10h-3"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m14 6 4 4M5 19l1-5L16 4a2 2 0 0 1 4 4L10 18l-5 1Z"/></symbol>
+    <symbol id="i-cursor" viewBox="0 0 24 24"><path d="m5 3 14 10-7 1.5-3 6L5 3Z"/></symbol>
+    <symbol id="i-brush" viewBox="0 0 24 24"><path d="m10 13 9-9a1.4 1.4 0 0 1 2 2l-8 10M10 13c-3-1-6 1-5 4 .3 1-.5 2-2 3 5 1 10-.2 10-4 0-1.4-1.2-2.5-3-3Z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.6"/><path d="m15 15 4.5 4.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-track" viewBox="0 0 24 24"><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="5.5" r="2.5"/><path d="M8 18.5h8.5a2.5 2.5 0 0 0 0-5h-9a4 4 0 0 1 0-8H16"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M4 15v4h16v-4M12 15V4m-5 5 5-5 5 5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M4 15v4h16v-4M12 4v11m-5-5 5 5 5-5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  </svg>
+
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand">
+        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-pin"></use></svg></span>
+        <span>中国足迹</span>
+      </div>
+
+      <div class="header-actions">
+        <button class="button button-quiet icon-button" type="button" id="undo" aria-label="撤销上次标注" title="撤销（Ctrl / ⌘ + Z）" disabled>
+          <svg class="icon" aria-hidden="true"><use href="#i-undo"></use></svg>
+        </button>
+        <details class="data-menu" id="data-menu">
+          <summary class="button button-quiet">
+            数据
+            <svg class="icon small-icon" aria-hidden="true"><use href="#i-down"></use></svg>
+          </summary>
+          <div class="menu-popover">
+            <button type="button" data-dialog="track-dialog"><svg class="icon" aria-hidden="true"><use href="#i-track"></use></svg>导入 GPS 足迹</button>
+            <button type="button" data-dialog="backup-dialog"><svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>导入 JSON 备份</button>
+            <button type="button" id="download-backup"><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>导出 JSON 备份</button>
+            <button type="button" data-dialog="clear-dialog" class="menu-danger"><svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>清空标注</button>
+          </div>
+        </details>
+        <button class="button button-primary" type="button" id="open-export">
+          <svg class="icon" aria-hidden="true"><use href="#i-image"></use></svg>导出图片
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="map-panel" aria-labelledby="map-title">
+      <header class="map-header">
+        <div class="map-heading">
+          <div class="map-title-row">
+            <h1 id="map-title">我的中国足迹</h1>
+            <button class="button title-edit" type="button" id="edit-title" aria-label="修改地图标题" title="修改地图标题">
+              <svg class="icon" aria-hidden="true"><use href="#i-edit"></use></svg>
+            </button>
+          </div>
+          <p id="mode-hint">点击一个地区，为这段足迹打分。</p>
+        </div>
+        <div class="segmented" aria-label="地图操作模式" role="group">
+          <button class="button mode-button" type="button" data-mode="select" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-cursor"></use></svg>点选打分</button>
+          <button class="button mode-button" type="button" data-mode="brush" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-brush"></use></svg>画笔涂色</button>
+        </div>
+      </header>
+
+      <div class="map-stage" id="map-stage">
+        <canvas id="map" role="img" aria-label="中国足迹互动地图。也可在地区列表中选择地区打分。"></canvas>
+        <p class="map-loading" id="map-loading" role="status">正在载入地图…</p>
+        <nav class="map-view" aria-label="地图视图">
+          <button class="view-home" type="button" id="map-home">
+            <svg class="icon" aria-hidden="true"><use href="#i-pin"></use></svg>全国总览
+          </button>
+          <span class="view-current" id="map-location" hidden></span>
+        </nav>
+        <div class="zoom-controls" role="group" aria-label="地图缩放">
+          <button type="button" id="zoom-in" aria-label="放大地图" title="放大"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></button>
+          <button type="button" id="zoom-out" aria-label="缩小地图" title="缩小"><svg class="icon" aria-hidden="true"><use href="#i-minus"></use></svg></button>
+          <button type="button" id="zoom-reset" aria-label="复位地图" title="复位地图"><svg class="icon" aria-hidden="true"><use href="#i-home"></use></svg></button>
+        </div>
+        <div class="map-tooltip" id="tooltip" hidden></div>
+        <section class="region-picker" id="region-picker" role="dialog" aria-labelledby="picker-title" hidden>
+          <div class="picker-header">
+            <div>
+              <p class="picker-path" id="picker-path"></p>
+              <h2 id="picker-title"></h2>
+            </div>
+            <button class="button icon-button" type="button" id="close-picker" aria-label="关闭评分"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+          </div>
+          <div id="picker-levels" class="picker-levels" role="group" aria-label="到访等级"></div>
+          <button class="picker-focus" type="button" id="focus-province"></button>
+        </section>
+      </div>
+
+      <div class="legend" id="legend" role="group" aria-label="选择画笔等级，各档计数"></div>
+      <footer class="map-footer">
+        <span id="navigation-hint">滚轮缩放 · 拖动平移 · 0–5 快捷评分</span>
+        <button class="text-button" type="button" data-dialog="about-dialog">地图数据</button>
+      </footer>
+    </section>
+
+    <aside class="sidebar" aria-label="足迹统计和地区列表">
+      <section class="summary-panel" aria-labelledby="summary-title">
+        <div class="summary-head">
+          <h2 id="summary-title">足迹统计</h2>
+          <span class="save-note" id="save-status"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>保存在本机</span></span>
+        </div>
+        <div class="summary-values">
+          <div class="summary-value">
+            <span class="summary-label">总分</span>
+            <p><strong id="score">0</strong><span id="max-score"></span></p>
+          </div>
+          <div class="summary-value">
+            <span class="summary-label">已标注地区</span>
+            <p><strong id="visited">0</strong><span id="region-total"></span></p>
+          </div>
+        </div>
+        <div class="progress-caption"><span>足迹覆盖率</span><span id="percent">0%</span></div>
+        <progress id="coverage" value="0" max="1" aria-label="足迹覆盖率"></progress>
+      </section>
+
+      <section class="places-panel" aria-label="查找地区">
+        <div class="places-tools">
+          <div class="search-field">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+            <input id="search" type="search" placeholder="搜索省、市、区县或代码" aria-label="搜索省、市、区县或代码" autocomplete="off">
+          </div>
+          <div class="places-tabs" role="group" aria-label="地区列表类型">
+            <button type="button" data-tab="places" aria-pressed="true">按地区浏览</button>
+            <button type="button" data-tab="marked" aria-pressed="false">已标注 <span id="marked-count">0</span></button>
+          </div>
+          <div id="list-context" class="list-context" hidden></div>
+        </div>
+        <div id="places-list" class="places-list"></div>
+      </section>
+    </aside>
+  </main>
+
+  <dialog id="title-dialog" class="dialog narrow-dialog" aria-labelledby="title-dialog-label">
+    <form method="dialog" id="title-form">
+      <header class="dialog-header">
+        <h2 id="title-dialog-label">修改地图标题</h2>
+        <button class="button icon-button" type="button" data-close aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+      </header>
+      <div class="dialog-body">
+        <label class="field-label" for="title-input">地图标题</label>
+        <input class="form-input" type="text" id="title-input" maxlength="48" required>
+      </div>
+      <footer class="dialog-footer">
+        <button class="button button-quiet" type="button" data-close>取消</button>
+        <button class="button button-primary" type="submit">保存标题</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="export-dialog" class="dialog export-dialog" aria-labelledby="export-title">
+    <header class="dialog-header">
+      <h2 id="export-title">导出足迹图片</h2>
+      <button class="button icon-button" type="button" data-close aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    </header>
+    <div class="dialog-body">
+      <label class="field-label" for="export-name">图片标题</label>
+      <input class="form-input" type="text" id="export-name" maxlength="48">
+      <fieldset class="options" id="export-scope">
+        <legend>导出范围</legend>
+        <label><input type="radio" name="scope" value="full" checked>全国地图</label>
+        <label><input type="radio" name="scope" value="current">当前视图</label>
+      </fieldset>
+      <div class="image-preview">
+        <img id="export-preview" alt="足迹图片预览" hidden>
+        <p id="export-message" role="status"></p>
+      </div>
+    </div>
+    <footer class="dialog-footer">
+      <button class="button button-quiet" type="button" data-close>取消</button>
+      <button class="button button-primary" type="button" id="download-image" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>下载 PNG</button>
+    </footer>
+  </dialog>
+
+  <dialog id="backup-dialog" class="dialog narrow-dialog" aria-labelledby="backup-title">
+    <header class="dialog-header">
+      <h2 id="backup-title">导入 JSON 备份</h2>
+      <button class="button icon-button" type="button" data-close aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    </header>
+    <div class="dialog-body">
+      <label class="field-label" for="backup-file">选择中国足迹备份文件</label>
+      <input class="file-input" type="file" id="backup-file" accept=".json,application/json">
+      <p class="form-status" id="backup-message" role="status" hidden></p>
+      <fieldset class="options">
+        <legend>导入方式</legend>
+        <label><input type="radio" name="backup-mode" value="merge" checked>合并并保留较高分</label>
+        <label><input type="radio" name="backup-mode" value="replace">覆盖现有记录</label>
+      </fieldset>
+    </div>
+    <footer class="dialog-footer">
+      <button class="button button-quiet" type="button" data-close>取消</button>
+      <button class="button button-primary" type="button" id="apply-backup" disabled>导入备份</button>
+    </footer>
+  </dialog>
+
+  <dialog id="track-dialog" class="dialog narrow-dialog" aria-labelledby="track-title">
+    <header class="dialog-header">
+      <h2 id="track-title">导入 GPS 足迹</h2>
+      <button class="button icon-button" type="button" data-close aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    </header>
+    <div class="dialog-body">
+      <label class="field-label" for="track-files">GPX 或经纬度 CSV、TSV</label>
+      <input class="file-input" type="file" id="track-files" accept=".gpx,.csv,.tsv,application/gpx+xml,text/csv,text/tab-separated-values" multiple>
+      <p class="form-help">按文件中已有的坐标点匹配地区。文件在本机解析。</p>
+      <p class="form-status" id="track-message" role="status" hidden></p>
+      <p class="track-matches" id="track-matches" hidden></p>
+      <label class="field-label" for="track-level">为匹配到的地区标记</label>
+      <select class="form-input" id="track-level"></select>
+      <p class="form-help">已有记录会保留较高的等级。</p>
+    </div>
+    <footer class="dialog-footer">
+      <button class="button button-quiet" type="button" data-close>取消</button>
+      <button class="button button-primary" type="button" id="apply-tracks" disabled>导入足迹</button>
+    </footer>
+  </dialog>
+
+  <dialog id="clear-dialog" class="dialog narrow-dialog" aria-labelledby="clear-title">
+    <header class="dialog-header">
+      <h2 id="clear-title">清空所有标注</h2>
+      <button class="button icon-button" type="button" data-close aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    </header>
+    <div class="dialog-body"><p id="clear-message">地图上的足迹标注将被清除。</p></div>
+    <footer class="dialog-footer">
+      <button class="button button-quiet" type="button" data-close>取消</button>
+      <button class="button button-danger" type="button" id="apply-clear">清空标注</button>
+    </footer>
+  </dialog>
+
+  <dialog id="about-dialog" class="dialog narrow-dialog" aria-labelledby="about-title">
+    <header class="dialog-header">
+      <h2 id="about-title">地图数据</h2>
+      <button class="button icon-button" type="button" data-close aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    </header>
+    <div class="dialog-body about-body">
+      <p>标注边界来自随网页提供的《中华人民共和国.geojson》。各地的标注粒度沿用源文件，包含地级地区、区县以及整区标注的台湾。</p>
+      <p>省级边界和名称来自 <a href="https://datav.aliyun.com/portal/school/atlas/area_selector" target="_blank" rel="noopener noreferrer">DataV.GeoAtlas</a>。</p>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
