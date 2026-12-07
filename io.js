@@ -204,7 +204,7 @@
   }
 
   function renderShareCard({
-    map, title, scope, scopeName, levels, counts, score, total, marked, viewWidth, viewHeight,
+    map, theme, title, scope, scopeName, levels, counts, score, total, marked, viewWidth, viewHeight,
   }) {
     const width = 1600;
     const margin = 60;
@@ -221,10 +221,8 @@
     canvas.height = legendTop + 122;
 
     const ctx = canvas.getContext("2d");
-    const fontFamily = '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
-    const ink = "#19392e";
-    const muted = "#526a60";
-    ctx.fillStyle = "#fbf8f1";
+    const { fontFamily = "serif", ink, muted } = theme;
+    ctx.fillStyle = theme.paper;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.textBaseline = "top";
 
@@ -246,7 +244,7 @@
     map.render(mapCanvas, { scope });
     ctx.drawImage(mapCanvas, margin, mapTop);
 
-    ctx.strokeStyle = "#dbdfd5";
+    ctx.strokeStyle = theme.line;
     ctx.beginPath();
     ctx.moveTo(margin, legendTop - 24);
     ctx.lineTo(width - margin, legendTop - 24);
@@ -255,9 +253,9 @@
     const legendWidth = mapWidth / levels.length;
     for (const [index, level] of levels.entries()) {
       const x = margin + index * legendWidth;
-      ctx.fillStyle = level.color;
+      ctx.fillStyle = level.color ?? theme.land;
       ctx.fillRect(x, legendTop + 3, 24, 24);
-      ctx.strokeStyle = "#00000022";
+      ctx.strokeStyle = theme.lineStrong;
       ctx.strokeRect(x, legendTop + 3, 24, 24);
       ctx.fillStyle = ink;
       ctx.font = `600 27px ${fontFamily}`;

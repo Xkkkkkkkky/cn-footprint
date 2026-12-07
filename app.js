@@ -8,15 +8,16 @@
   const percentage = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 1 });
   const defaultTitle = "我的中国足迹";
   const storageKey = "cn-footprint-v1";
+  const themeStorageKey = "cn-footprint-theme";
   const groups = ["华北", "东北", "华东", "华中", "华南", "西南", "西北"];
   const descending = [5, 4, 3, 2, 1, 0];
   const levels = [
-    { value: 0, label: "未到访", color: "#fcfcf5" },
-    { value: 1, label: "路过", color: "#a5c8e1" },
-    { value: 2, label: "休息过", color: "#91c0a5" },
-    { value: 3, label: "游玩过", color: "#e9c76e" },
-    { value: 4, label: "住宿过", color: "#e8996b" },
-    { value: 5, label: "居住过", color: "#cf7081" },
+    { value: 0, label: "未踏", description: "尚无到访记录" },
+    { value: 1, label: "路过", color: "#88AEFF", description: "仅经过、换乘或经停" },
+    { value: 2, label: "出差/休息", color: "#A8FFBE", description: "办事或休息，未游玩" },
+    { value: 3, label: "游玩", color: "#FFE57E", description: "曾在当地游览或度假" },
+    { value: 4, label: "短居", color: "#FFB57E", description: "满 2 周，未满 6 个月" },
+    { value: 5, label: "居住", color: "#FF7E7E", description: "居住 6 个月及以上" },
   ];
 
   if (!atlas?.regions?.length || !atlas.provinces?.length || !window.ChinaFootprintMap || !io) {
@@ -26,6 +27,7 @@
 
   const canvas = $("map");
   const stage = $("map-stage");
+  const bottomOverlay = $("map-bottom");
   const picker = $("region-picker");
   const tooltip = $("tooltip");
   const placesList = $("places-list");
@@ -54,7 +56,18 @@
   let storageAvailable = true;
   let latestStats;
 
+  const narrowLayout = window.matchMedia("(max-width: 830px)");
+  const compactPicker = window.matchMedia("(max-width: 560px)");
+  const colorScheme = window.matchMedia("(prefers-color-scheme: dark)");
+  const root = document.documentElement;
+  const themeToggle = $("theme-toggle");
+  const themeColor = $("theme-color");
+  let themePreference = loadThemePreference();
+  let theme = applyTheme(effectiveTheme());
+
   const map = new window.ChinaFootprintMap(canvas, atlas, {
+    theme,
+    bottomOverlay,
     colors: levels.map((level) => level.color),
     ratings,
     onActivate: (id, point) => openPicker(id, point),
@@ -73,6 +86,49 @@
       if (selected !== null) closePicker();
     },
   });
+
+  function loadThemePreference() {
+    try {
+      const value = localStorage.getItem(themeStorageKey);
+      return value === "light" || value === "dark" ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function effectiveTheme() {
+    return themePreference ?? (colorScheme.matches ? "dark" : "light");
+  }
+
+  function applyTheme(value) {
+    root.dataset.theme = value;
+    const dark = value === "dark";
+    themeToggle.setAttribute("aria-pressed", String(dark));
+    themeToggle.title = dark ? "切换到浅色模式" : "切换到暗色模式";
+    const appearance = readTheme();
+    themeColor.content = appearance.paper;
+    return appearance;
+  }
+
+  function readTheme() {
+    const styles = getComputedStyle(root);
+    const color = (name) => styles.getPropertyValue("--" + name).trim();
+    return {
+      fontFamily: styles.fontFamily,
+      paper: color("paper"),
+      ink: color("ink"),
+      muted: color("muted"),
+      line: color("line"),
+      lineStrong: color("line-strong"),
+      water: color("map-water"),
+      land: color("map-land"),
+      grid: color("map-grid"),
+      region: color("map-region"),
+      boundary: color("map-boundary"),
+      label: color("map-label"),
+      halo: color("map-halo"),
+    };
+  }
 
   function element(tag, className, label) {
     const node = document.createElement(tag);
@@ -100,7 +156,7 @@
 
   function swatch(level) {
     const node = element("span", "swatch");
-    node.style.setProperty("--swatch", level.color);
+    if (level.color) node.style.setProperty("--swatch", level.color);
     node.setAttribute("aria-hidden", "true");
     return node;
   }
@@ -148,7 +204,7 @@
   function renderSaveStatus() {
     const status = $("save-status");
     status.toggleAttribute("data-error", !storageAvailable);
-    status.lastElementChild.textContent = storageAvailable ? "保存在本机" : "自动保存不可用";
+    status.lastElementChild.textContent = storageAvailable ? "数据只存于本地" : "自动保存不可用";
   }
 
   function writeRating(id, value) {
@@ -212,7 +268,9 @@
   }
 
   function renderTitle() {
-    $("map-title").textContent = title;
+    const heading = $("map-title");
+    heading.textContent = title;
+    heading.title = title;
     document.title = title === defaultTitle ? "中国足迹" : title + " · 中国足迹";
   }
 
@@ -222,14 +280,20 @@
     const level = levels[value];
     const chip = button("legend-option");
     const count = element("strong", "legend-count", "0");
-    chip.append(swatch(level), element("span", "legend-name", level.label),
-      element("span", "legend-score", value + " 分"), count);
+    chip.append(
+      swatch(level),
+      element("span", "legend-name", level.label),
+      element("span", "legend-score", value + " 分"),
+      count,
+      element("span", "legend-description", level.description)
+    );
     chip.dataset.brush = value;
     $("legend").append(chip);
     legendItems.set(value, { chip, count });
 
     const option = button("picker-option");
     option.dataset.level = value;
+    option.title = level.description;
     option.append(swatch(level), element("span", "", level.label), element("kbd", "", value));
     $("picker-levels").append(option);
     pickerItems.set(value, option);
@@ -268,10 +332,11 @@
     $("percent").textContent = percentage.format(marked / total);
     $("undo").disabled = history.length === 0;
     dataMenu.querySelector('[data-dialog="clear-dialog"]').disabled = marked === 0;
-    for (const { value, label } of levels) {
+    for (const { value, label, description } of levels) {
       const { chip, count } = legendItems.get(value);
       count.textContent = number.format(counts[value]);
-      chip.setAttribute("aria-label", label + " " + value + " 分，" + count.textContent + " 个地区，设为画笔");
+      chip.setAttribute("aria-label",
+        label + " " + value + " 分，" + count.textContent + " 个地区。" + description + "。设为画笔");
     }
   }
 
@@ -287,7 +352,7 @@
       meta.append(element("span", "", (latestStats.provincesMarked.get(record.id) || 0) + " / " + record.regions.length), icon("chevron"));
     } else {
       const value = ratings.get(record.id) || 0;
-      meta.append(swatch(levels[value]), element("span", "", value ? value + " 分" : "未到访"));
+      meta.append(swatch(levels[value]), element("span", "", value ? value + " 分" : levels[value].label));
     }
     row.append(content, meta);
     return row;
@@ -440,12 +505,18 @@
     const y = point?.y ?? h / 2;
     const width = picker.offsetWidth;
     const height = picker.offsetHeight;
+    const usableHeight = narrowLayout.matches
+      ? bottomOverlay.getBoundingClientRect().top - stage.getBoundingClientRect().top
+      : h;
     const aligned = x + 14 + width < w - 10 ? x + 14 : x - 14 - width;
-    picker.style.left = Math.max(10, Math.min(w - width - 10, aligned)) + "px";
-    picker.style.top = Math.max(10, Math.min(h - height - 10, y - 35)) + "px";
+    const maxTop = usableHeight - height - 10;
+    const left = compactPicker.matches ? 10 : Math.max(10, Math.min(w - width - 10, aligned));
+    const top = Math.max(10, compactPicker.matches ? maxTop : Math.min(maxTop, y - 35));
+    picker.style.left = left + "px";
+    picker.style.top = top + "px";
     map.setSelection(id);
     pickerItems.get(value).focus({ preventScroll: true });
-    if (fromList && matchMedia("(max-width: 830px)").matches) picker.scrollIntoView({ block: "nearest" });
+    if (fromList && narrowLayout.matches) picker.scrollIntoView({ block: "nearest" });
   }
 
   function closePicker(restoreFocus = false) {
@@ -476,11 +547,8 @@
     closePicker();
     map.setMode(next);
     $("mode-hint").textContent = mode === "select"
-      ? "点击一个地区，为这段足迹打分。"
-      : "用所选等级点击或拖过地区，选「未到访」可擦除。";
-    $("navigation-hint").textContent = mode === "select"
-      ? "滚轮缩放 · 拖动平移 · 0–5 快捷评分"
-      : "滚轮缩放 · 右键拖动平移 · 0–5 切换画笔";
+      ? "点击地图或从地区列表选一处打分。"
+      : "选好画笔后，点击或拖过地图上的地区。选「未踏」可擦除。";
     for (const item of document.querySelectorAll("[data-mode]")) {
       item.setAttribute("aria-pressed", String(item.dataset.mode === mode));
     }
@@ -759,7 +827,7 @@
     const scopeName = scope === "full" ? "全国地图" : (mapLocation ? mapLocation + " · 当前视图" : "当前视图");
     try {
       const card = io.renderShareCard({
-        map, scope, scopeName, title: normalizedTitle($("export-name").value),
+        map, theme, scope, scopeName, title: normalizedTitle($("export-name").value),
         levels: descending.map((value) => levels[value]), ...stats(), viewWidth: width, viewHeight: height,
       });
       const blob = await new Promise((resolve) => card.toBlob(resolve, "image/png"));
@@ -784,6 +852,25 @@
     formMessage("export-message", "正在生成预览…");
     exportTimer = window.setTimeout(() => generateImage(revision), 110);
   }
+
+  function refreshTheme() {
+    const value = effectiveTheme();
+    if (root.dataset.theme === value) return;
+    theme = applyTheme(value);
+    map.setTheme(theme);
+    if (exportDialog.open) queueExport();
+  }
+
+  themeToggle.addEventListener("click", () => {
+    themePreference = effectiveTheme() === "dark" ? "light" : "dark";
+    try {
+      localStorage.setItem(themeStorageKey, themePreference);
+    } catch {
+      // The manual choice still applies until the page closes.
+    }
+    refreshTheme();
+  });
+  colorScheme.addEventListener("change", refreshTheme);
 
   $("open-export").addEventListener("click", () => {
     clearExport();

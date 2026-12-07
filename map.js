@@ -11,7 +11,7 @@
   const hainan = "460000";
   const sansha = "460300";
   const southCutoff = 18;
-  const background = "#eaf0ed";
+  const attributionHeight = 22;
   const fonts = '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
 
   function project(lon, lat) {
@@ -189,6 +189,7 @@
       this.canvas = canvas;
       this.context = canvas.getContext("2d");
       this.options = options;
+      this.theme = options.theme;
       this.provinces = atlas.provinces.map((record) => makeShape(record, record.id === hainan));
       this.regions = atlas.regions.map((record) => makeShape(record, record.id === sansha));
       this.provinceById = new Map(this.provinces.map((shape) => [shape.id, shape]));
@@ -210,10 +211,18 @@
       this.pinch = null;
       this.frame = null;
       this.mountedSize = null;
+      this.overviewRoom = 0;
+      this.bottomRoom = 0;
+      this.layoutDirty = true;
 
+      this.setMode(this.mode);
       this.bindEvents();
-      this.resizeObserver = new ResizeObserver(() => this.redraw());
+      this.resizeObserver = new ResizeObserver(() => {
+        this.layoutDirty = true;
+        this.redraw();
+      });
       this.resizeObserver.observe(canvas);
+      if (options.bottomOverlay) this.resizeObserver.observe(options.bottomOverlay);
       this.redraw();
     }
 
@@ -258,24 +267,33 @@
     }
 
     view(width, height) {
-      const base = this.baseView(width, height);
-      const scale = base.scale * this.zoomLevel;
-      // Leave room for the inset below the southeast coast on narrow screens.
+      // Keep the overview clear of the floating legend and the inset on narrow maps.
       const overview = Math.max(0, Math.min(1, (1.55 - this.zoomLevel) / 0.55));
-      const inset = width < 510 ? this.inset(width, height, this.zoomLevel) : null;
-      const lift = inset ? (inset.height / 3) * overview : 0;
+      const inset = width < 510 || this.bottomRoom ? this.inset(width, height, this.zoomLevel, true) : null;
+      let availableRoom = Math.max(this.overviewRoom, this.bottomRoom);
+      if (this.bottomRoom && inset && overview > 0) {
+        const scale = this.baseView(width, height - availableRoom).scale;
+        const outlineHeight = (this.mainExtent[3] - this.mainExtent[1]) * scale;
+        const outlineBottom = (height - availableRoom + outlineHeight) / 2;
+        const overlap = Math.max(0, outlineBottom - inset.top + 8);
+        availableRoom += Math.min(inset.height, overlap * 2);
+      }
+      const room = availableRoom * overview;
+      const scale = this.baseView(width, height - room).scale * this.zoomLevel;
+      const lift = Math.max(room / 2, inset ? (inset.height / 3) * overview : 0);
       return { x: this.center[0], y: this.center[1] + lift / scale, scale };
     }
 
-    inset(width, height, zoomLevel) {
+    inset(width, height, zoomLevel, interactive = false) {
       if (width < 190 || height < 180 || zoomLevel > 2.3) return null;
       const margin = Math.max(8, Math.min(14, width * 0.026));
+      const bottom = interactive ? this.bottomRoom || margin + attributionHeight : margin;
       const boxHeight = Math.min(177, Math.max(88, width * 0.23), height * 0.32);
       const boxWidth = boxHeight * 0.81;
       const titleHeight = boxHeight < 115 ? 17 : 22;
       return {
         left: width - boxWidth - margin,
-        top: height - boxHeight - margin,
+        top: height - boxHeight - bottom,
         width: boxWidth,
         height: boxHeight,
         titleHeight,
@@ -285,7 +303,11 @@
 
     hitFrame() {
       const { width, height } = this.size();
-      return { width, height, view: this.view(width, height), inset: this.inset(width, height, this.zoomLevel) };
+      return {
+        width, height,
+        view: this.view(width, height),
+        inset: this.inset(width, height, this.zoomLevel, true),
+      };
     }
 
     pick(point, frame = this.hitFrame()) {
@@ -299,8 +321,14 @@
       return this.pickProjected(...mapPoint(point.x, point.y, view, width, height), true);
     }
 
+    setTheme(theme) {
+      this.theme = theme;
+      this.redraw();
+    }
+
     setMode(mode) {
       this.mode = mode;
+      this.canvas.dataset.mode = mode;
       this.updateCursor();
     }
 
@@ -364,18 +392,34 @@
       this.options.onViewChange?.();
     }
 
+    measureLayout(height) {
+      const style = getComputedStyle(this.canvas);
+      this.overviewRoom = Number.parseFloat(style.getPropertyValue("--overview-room")) || 0;
+      const stacked = style.getPropertyValue("--map-bottom-stacked").trim() === "1";
+      const overlay = this.options.bottomOverlay;
+      // Include the bottom edge and safe-area inset as well as the overlay itself.
+      const bottomRoom = stacked && overlay ? Math.max(0, height - overlay.offsetTop) + 8 : 0;
+      if (bottomRoom !== this.bottomRoom) {
+        this.bottomRoom = bottomRoom;
+        this.canvas.parentElement.style.setProperty("--map-bottom-room", `${bottomRoom}px`);
+      }
+      this.layoutDirty = false;
+    }
+
     redraw() {
       if (this.frame !== null) return;
       this.frame = requestAnimationFrame(() => {
         this.frame = null;
         const { width, height } = this.size();
+        const resized = this.mountedSize && (width !== this.mountedSize.width || height !== this.mountedSize.height);
+        if (this.layoutDirty || resized) this.measureLayout(height);
         const deviceScale = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
         const pixelsWide = Math.round(width * deviceScale);
         const pixelsHigh = Math.round(height * deviceScale);
         if (this.canvas.width !== pixelsWide) this.canvas.width = pixelsWide;
         if (this.canvas.height !== pixelsHigh) this.canvas.height = pixelsHigh;
         this.draw(this.context, width, height, pixelsWide / width, pixelsHigh / height, this.view(width, height), this.zoomLevel, true);
-        if (this.mountedSize && (width !== this.mountedSize.width || height !== this.mountedSize.height)) {
+        if (resized) {
           this.options.onViewChange?.();
         }
         this.mountedSize = { width, height };
@@ -402,11 +446,11 @@
     draw(context, width, height, scaleX, scaleY, view, zoomLevel, interactive) {
       context.save();
       context.setTransform(scaleX, 0, 0, scaleY, 0, 0);
-      context.fillStyle = background;
+      context.fillStyle = this.theme.water;
       context.fillRect(0, 0, width, height);
       this.drawMap(context, width, height, view, false, interactive);
       this.drawLabels(context, width, height, view, zoomLevel);
-      const inset = this.inset(width, height, zoomLevel);
+      const inset = this.inset(width, height, zoomLevel, interactive);
       if (inset) this.drawInset(context, inset, interactive);
       context.restore();
     }
@@ -428,38 +472,41 @@
       context.translate(-view.x, -view.y);
       context.lineJoin = "round";
       context.lineCap = "round";
-      context.strokeStyle = "#d4dfd8";
+      context.strokeStyle = this.theme.grid;
       context.lineWidth = 0.7 / scale;
+      context.setLineDash([0.5 / scale, 3 / scale]);
       context.stroke(inset ? this.insetGrid : this.mainGrid);
+      context.setLineDash([]);
 
-      context.fillStyle = this.options.colors[0];
+      context.fillStyle = this.theme.land;
       for (const province of provinces) context.fill(province[pathKey], "evenodd");
       for (const region of regions) {
-        context.fillStyle = this.options.colors[this.options.ratings.get(region.id) ?? 0];
+        const rating = this.options.ratings.get(region.id);
+        context.fillStyle = this.options.colors[rating] ?? this.theme.land;
         context.fill(region[pathKey], "evenodd");
       }
 
-      context.strokeStyle = "#9faea3";
+      context.strokeStyle = this.theme.region;
       context.lineWidth = (inset ? 0.37 : 0.62) / scale;
       for (const region of regions) context.stroke(region[pathKey]);
 
-      context.strokeStyle = "#798e83";
+      context.strokeStyle = this.theme.boundary;
       context.lineWidth = (inset ? 0.6 : 1.05) / scale;
       for (const province of provinces) context.stroke(province[pathKey]);
 
       if (inset && this.sea) {
-        context.fillStyle = "#6a8278";
+        context.fillStyle = this.theme.boundary;
         context.fill(this.sea.path, "evenodd");
       }
 
       if (interactive) {
         for (const [id, color, lineWidth] of [
-          [this.hovered, "#245d53", 1.7],
-          [this.selected, "#12392f", 2.4],
+          [this.hovered, this.theme.boundary, 1.7],
+          [this.selected, this.theme.label, 2.4],
         ]) {
           const shape = this.regionById.get(id);
           if (!shape || !boundsIntersect(visible, shape[boundsKey])) continue;
-          context.strokeStyle = "#fff";
+          context.strokeStyle = this.theme.halo;
           context.lineWidth = (lineWidth + 1.6) / scale;
           context.stroke(shape[pathKey]);
           context.strokeStyle = color;
@@ -480,8 +527,8 @@
       context.textAlign = "center";
       context.textBaseline = "middle";
       context.font = (detailed ? "500 " : "600 ") + fontSize + "px " + fonts;
-      context.fillStyle = "#29483e";
-      context.strokeStyle = "rgba(245, 249, 246, 0.92)";
+      context.fillStyle = this.theme.label;
+      context.strokeStyle = this.theme.halo;
       context.lineJoin = "round";
       context.lineWidth = 2.6;
 
@@ -509,7 +556,7 @@
       const mapHeight = height - titleHeight;
       context.save();
       context.translate(left, top);
-      context.fillStyle = background;
+      context.fillStyle = this.theme.water;
       context.fillRect(0, 0, width, height);
 
       context.save();
@@ -520,13 +567,13 @@
       context.restore();
 
       context.lineWidth = 0.8;
-      context.strokeStyle = "#879e91";
+      context.strokeStyle = this.theme.boundary;
       context.strokeRect(0, 0, width, height);
       context.beginPath();
       context.moveTo(0, mapHeight);
       context.lineTo(width, mapHeight);
       context.stroke();
-      context.fillStyle = "#365447";
+      context.fillStyle = this.theme.label;
       context.textAlign = "center";
       context.textBaseline = "middle";
       context.font = "600 " + (titleHeight < 20 ? 9 : 11) + "px " + fonts;
@@ -541,8 +588,6 @@
 
     bindEvents() {
       const canvas = this.canvas;
-      canvas.style.touchAction = "none";
-      this.updateCursor();
       canvas.addEventListener("pointerdown", (event) => this.pointerDown(event));
       canvas.addEventListener("pointermove", (event) => this.pointerMove(event));
       canvas.addEventListener("pointerup", (event) => this.pointerEnd(event, true));
@@ -551,6 +596,10 @@
       canvas.addEventListener("pointerleave", (event) => {
         if (!this.pointers.size) this.updateHover(null, this.pointerPoint(event));
       });
+      canvas.addEventListener("touchmove", (event) => {
+        // Keep two-finger translation inside the map even when CSS allows vertical page panning.
+        if (event.targetTouches.length > 1 && event.cancelable) event.preventDefault();
+      }, { passive: false });
       canvas.addEventListener("contextmenu", (event) => event.preventDefault());
       canvas.addEventListener("wheel", (event) => {
         event.preventDefault();
@@ -593,7 +642,9 @@
       }
 
       const action = event.button !== 0 ? "pan" : this.mode;
-      this.gesture = { id: event.pointerId, action, start: point, last: point, moved: false, painted: new Set() };
+      const allowPagePan = event.pointerType === "touch" && action === "select" &&
+        getComputedStyle(this.canvas).touchAction === "pan-y";
+      this.gesture = { id: event.pointerId, action, start: point, last: point, moved: false, allowPagePan, painted: new Set() };
       if (action === "brush" && event.pointerType !== "touch") this.paint(point);
     }
 
@@ -619,7 +670,14 @@
       const gesture = this.gesture;
       if (gesture?.id === event.pointerId) {
         const { start, last, action } = gesture;
-        if (gesture.moved || Math.hypot(point.x - start.x, point.y - start.y) >= 4) {
+        if (action === "scroll") return;
+        const dx = point.x - start.x;
+        const dy = point.y - start.y;
+        if (gesture.moved || Math.hypot(dx, dy) >= 4) {
+          if (!gesture.moved && gesture.allowPagePan && Math.abs(dy) >= Math.abs(dx)) {
+            gesture.action = "scroll";
+            return;
+          }
           const previous = gesture.moved ? last : start;
           gesture.moved = true;
           if (action === "brush") this.paintBetween(previous, point);
