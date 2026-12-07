@@ -12,16 +12,16 @@
   const groups = ["华北", "东北", "华东", "华中", "华南", "西南", "西北"];
   const descending = [5, 4, 3, 2, 1, 0];
   const levels = [
-    { value: 0, label: "未踏", description: "尚无到访记录" },
-    { value: 1, label: "路过", color: "#88AEFF", description: "仅经过、换乘或经停" },
-    { value: 2, label: "出差/休息", color: "#A8FFBE", description: "办事或休息，未游玩" },
+    { value: 0, label: "没去过", description: "尚无到访记录" },
+    { value: 1, label: "路过", color: "#88AEFF", description: "仅经过" },
+    { value: 2, label: "到达", color: "#A8FFBE", description: "出差/换乘/休息，未游玩" },
     { value: 3, label: "游玩", color: "#FFE57E", description: "曾在当地游览或度假" },
-    { value: 4, label: "短居", color: "#FFB57E", description: "满 2 周，未满 6 个月" },
+    { value: 4, label: "短居", color: "#FFB57E", description: "居住未满 6 个月" },
     { value: 5, label: "居住", color: "#FF7E7E", description: "居住 6 个月及以上" },
   ];
 
   if (!atlas?.regions?.length || !atlas.provinces?.length || !window.ChinaFootprintMap || !io) {
-    $("map-loading").textContent = "地图资源未载入。请将网页和配套文件放在同一目录后重新打开。";
+    $("map-loading").textContent = "地图资源未载入。";
     return;
   }
 
@@ -48,7 +48,6 @@
   let tab = "places";
   let provinceId = null;
   let filter = "all";
-  let mapLocation = "";
   let selected = null;
   let pickerReturn = null;
   let renderFrame = null;
@@ -116,6 +115,7 @@
     return {
       fontFamily: styles.fontFamily,
       paper: color("paper"),
+      surface: color("surface"),
       ink: color("ink"),
       muted: color("muted"),
       line: color("line"),
@@ -204,7 +204,7 @@
   function renderSaveStatus() {
     const status = $("save-status");
     status.toggleAttribute("data-error", !storageAvailable);
-    status.lastElementChild.textContent = storageAvailable ? "数据只存于本地" : "自动保存不可用";
+    status.lastElementChild.textContent = storageAvailable ? "数据本地储存" : "自动保存不可用";
   }
 
   function writeRating(id, value) {
@@ -442,7 +442,6 @@
   }
 
   function setLocation(name) {
-    mapLocation = name;
     $("map-location").hidden = !name;
     $("map-location").textContent = name;
   }
@@ -548,7 +547,7 @@
     map.setMode(next);
     $("mode-hint").textContent = mode === "select"
       ? "点击地图或从地区列表选一处打分。"
-      : "选好画笔后，点击或拖过地图上的地区。选「未踏」可擦除。";
+      : `选好画笔后，点击或拖过地图上的地区。选「${levels[0].label}」可擦除。`;
     for (const item of document.querySelectorAll("[data-mode]")) {
       item.setAttribute("aria-pressed", String(item.dataset.mode === mode));
     }
@@ -806,6 +805,7 @@
 
   const exportDialog = $("export-dialog");
   const exportPreview = $("export-preview");
+  const exportScope = $("export-scope");
   let exportBlob = null;
   let exportUrl = null;
   let exportRevision = 0;
@@ -822,12 +822,11 @@
 
   async function generateImage(revision) {
     if (!exportDialog.open || revision !== exportRevision) return;
-    const scope = document.querySelector('[name="scope"]:checked').value;
+    const scope = exportScope.value;
     const { width, height } = canvas.getBoundingClientRect();
-    const scopeName = scope === "full" ? "全国地图" : (mapLocation ? mapLocation + " · 当前视图" : "当前视图");
     try {
       const card = io.renderShareCard({
-        map, theme, scope, scopeName, title: normalizedTitle($("export-name").value),
+        map, theme, scope, title: normalizedTitle($("export-name").value),
         levels: descending.map((value) => levels[value]), ...stats(), viewWidth: width, viewHeight: height,
       });
       const blob = await new Promise((resolve) => card.toBlob(resolve, "image/png"));
@@ -875,12 +874,12 @@
   $("open-export").addEventListener("click", () => {
     clearExport();
     $("export-name").value = title;
-    document.querySelector('[name="scope"][value="full"]').checked = true;
+    exportScope.value = "full";
     exportDialog.showModal();
     queueExport();
   });
   $("export-name").addEventListener("input", queueExport);
-  $("export-scope").addEventListener("change", queueExport);
+  exportScope.addEventListener("change", queueExport);
   $("download-image").addEventListener("click", () => {
     if (exportBlob) download(exportBlob, "png");
   });

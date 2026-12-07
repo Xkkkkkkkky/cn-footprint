@@ -63,7 +63,7 @@
           <div class="map-nav-tools">
             <nav class="map-view" aria-label="地图视图">
               <button class="view-home" type="button" id="map-home">
-                <svg class="icon" aria-hidden="true"><use href="#i-pin"></use></svg>全国总览
+                <svg class="icon" aria-hidden="true"><use href="#i-pin"></use></svg>总览
               </button>
               <span class="view-current" id="map-location" hidden></span>
             </nav>
@@ -128,7 +128,7 @@
       <section class="summary-panel" aria-labelledby="summary-title">
         <div class="summary-head">
           <h2 id="summary-title">足迹统计</h2>
-          <span class="save-note" id="save-status"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>数据只存于本地</span></span>
+          <span class="save-note" id="save-status"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>数据本地储存</span></span>
         </div>
         <div class="summary-values">
           <div class="summary-value">
@@ -137,7 +137,7 @@
           </div>
           <div class="summary-value">
             <span class="summary-label">已标注地区</span>
-            <p><strong id="visited">0</strong><span id="region-total"></span></p>
+            <p><strong id="visited">0</strong><button class="region-total" id="region-total" type="button" data-dialog="map-info-dialog" aria-haspopup="dialog" title="边界与统计"></button></p>
           </div>
         </div>
         <div class="progress-caption"><span>足迹覆盖率</span><span id="percent">0%</span></div>
@@ -183,16 +183,22 @@
       <h2 id="export-title">导出足迹图片</h2>
       <button class="button icon-button" type="button" data-close aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
     </header>
-    <div class="dialog-body">
-      <label class="field-label" for="export-name">图片标题</label>
-      <input class="form-input" type="text" id="export-name" maxlength="48">
-      <fieldset class="options" id="export-scope">
-        <legend>导出范围</legend>
-        <label><input type="radio" name="scope" value="full" checked>全国地图</label>
-        <label><input type="radio" name="scope" value="current">当前视图</label>
-      </fieldset>
+    <div class="dialog-body export-layout">
+      <div class="export-settings">
+        <div>
+          <label class="field-label" for="export-name">图片标题</label>
+          <input class="form-input" type="text" id="export-name" maxlength="48">
+        </div>
+        <div>
+          <label class="field-label" for="export-scope">导出范围</label>
+          <select class="form-input" id="export-scope">
+            <option value="full">全图</option>
+            <option value="current">当前视野</option>
+          </select>
+        </div>
+      </div>
       <div class="image-preview">
-        <img id="export-preview" alt="足迹图片预览" hidden>
+        <img id="export-preview" alt="导出的足迹图" hidden>
         <p id="export-message" role="status"></p>
       </div>
     </div>
@@ -200,6 +206,29 @@
       <button class="button button-quiet" type="button" data-close>取消</button>
       <button class="button button-primary" type="button" id="download-image" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>下载 PNG</button>
     </footer>
+  </dialog>
+
+  <dialog id="map-info-dialog" class="dialog narrow-dialog" aria-labelledby="map-info-title">
+    <header class="dialog-header">
+      <h2 id="map-info-title">边界与统计</h2>
+      <button class="button icon-button" type="button" data-close aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    </header>
+    <div class="dialog-body map-info">
+      <dl class="map-line-key">
+        <div>
+          <dt><span class="line-sample province-line" aria-hidden="true"></span>省级边界</dt>
+          <dd>较深的实线，分隔省级行政区。</dd>
+        </div>
+        <div>
+          <dt><span class="line-sample region-line" aria-hidden="true"></span>评分地区边界</dt>
+          <dd>较细的实线，分隔可单独标注的地级行政区。</dd>
+        </div>
+      </dl>
+      <p>333 个地级行政区</p>
+      <p>30 个省直辖县级单位</p>
+      <p>86 个直辖市区县</p>
+      <p>27 个港澳台地图分区</p>
+    </div>
   </dialog>
 
   <dialog id="backup-dialog" class="dialog narrow-dialog" aria-labelledby="backup-title">

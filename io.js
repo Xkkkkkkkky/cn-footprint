@@ -203,8 +203,53 @@
     return { ids, points, matched };
   }
 
+  function drawShareLegend(ctx, { mapLeft, mapTop, mapWidth, mapHeight, inset, theme, levels, counts }) {
+    const centered = !inset && mapWidth / mapHeight < 0.85;
+    const columns = centered ? 3 : 2;
+    const rowHeight = 44;
+    const columnWidth = 190;
+    const paddingX = 20;
+    const paddingY = 16;
+    const width = columns * columnWidth + paddingX * 2;
+    const height = Math.ceil(levels.length / columns) * rowHeight + paddingY * 2;
+    const gap = Math.min(24, mapHeight / 10);
+    const availableWidth = (inset?.left ?? mapWidth) - gap * 2;
+    const bottomGap = inset ? Math.max(gap, mapHeight - inset.top - inset.height) : gap;
+    const scale = Math.min(1, availableWidth / width, (mapHeight - gap - bottomGap) / height);
+    const left = mapLeft + (centered ? (mapWidth - width * scale) / 2 : gap);
+    const top = mapTop + mapHeight - bottomGap - height * scale;
+    const { fontFamily = "serif", ink, muted } = theme;
+
+    ctx.save();
+    ctx.translate(left, top);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = theme.surface;
+    ctx.fillRect(0, 0, width, height);
+    ctx.strokeStyle = theme.lineStrong;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(0, 0, width, height);
+    ctx.textBaseline = "middle";
+
+    for (const [index, level] of levels.entries()) {
+      const x = paddingX + (index % columns) * columnWidth;
+      const y = paddingY + Math.floor(index / columns) * rowHeight;
+      ctx.fillStyle = level.color ?? theme.land;
+      ctx.beginPath();
+      ctx.arc(x + 8, y + 10, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = ink;
+      ctx.font = `600 22px ${fontFamily}`;
+      ctx.fillText(level.label, x + 28, y + 10, columnWidth - 32);
+      ctx.fillStyle = muted;
+      ctx.font = `500 18px ${fontFamily}`;
+      ctx.fillText(`${level.value} 分 · ${counts[level.value] ?? 0} 个地区`, x + 28, y + 32, columnWidth - 32);
+    }
+    ctx.restore();
+  }
+
   function renderShareCard({
-    map, theme, title, scope, scopeName, levels, counts, score, total, marked, viewWidth, viewHeight,
+    map, theme, title, scope, levels, counts, score, total, marked, viewWidth, viewHeight,
   }) {
     const width = 1600;
     const margin = 60;
@@ -214,56 +259,37 @@
       ? currentAspect
       : 1.4;
     const mapHeight = Math.round(mapWidth / aspect);
-    const mapTop = 252;
-    const legendTop = mapTop + mapHeight + 68;
+    const mapTop = 190;
     const canvas = document.createElement("canvas");
     canvas.width = width;
-    canvas.height = legendTop + 122;
+    canvas.height = mapTop + mapHeight + margin;
 
     const ctx = canvas.getContext("2d");
     const { fontFamily = "serif", ink, muted } = theme;
     ctx.fillStyle = theme.paper;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.textBaseline = "top";
-
-    ctx.fillStyle = muted;
-    ctx.font = `500 28px ${fontFamily}`;
-    ctx.fillText(scopeName || (scope === "current" ? "当前范围" : "全国"), margin, 56, mapWidth);
     ctx.fillStyle = ink;
     ctx.font = `700 64px ${fontFamily}`;
-    ctx.fillText(title || "中国足迹", margin, 100, mapWidth);
+    ctx.fillText(title || "中国足迹", margin, 42, mapWidth);
+
+    const totalScore = `总分 ${score.toLocaleString("zh-CN")}`;
     ctx.font = `600 30px ${fontFamily}`;
-    ctx.fillText(`总分 ${score.toLocaleString("zh-CN")}`, margin, 187);
+    ctx.fillText(totalScore, margin, 130);
+    const markedLeft = margin + ctx.measureText(totalScore).width + 48;
     ctx.fillStyle = muted;
     ctx.font = `500 30px ${fontFamily}`;
-    ctx.fillText(`已标注 ${marked} / ${total}`, margin + 280, 187, mapWidth - 280);
+    ctx.fillText(`已标注 ${marked} / ${total}`, markedLeft, 130, width - margin - markedLeft);
 
     const mapCanvas = document.createElement("canvas");
     mapCanvas.width = mapWidth;
     mapCanvas.height = mapHeight;
-    map.render(mapCanvas, { scope });
+    const inset = map.render(mapCanvas, { scope });
     ctx.drawImage(mapCanvas, margin, mapTop);
-
-    ctx.strokeStyle = theme.line;
-    ctx.beginPath();
-    ctx.moveTo(margin, legendTop - 24);
-    ctx.lineTo(width - margin, legendTop - 24);
-    ctx.stroke();
-
-    const legendWidth = mapWidth / levels.length;
-    for (const [index, level] of levels.entries()) {
-      const x = margin + index * legendWidth;
-      ctx.fillStyle = level.color ?? theme.land;
-      ctx.fillRect(x, legendTop + 3, 24, 24);
-      ctx.strokeStyle = theme.lineStrong;
-      ctx.strokeRect(x, legendTop + 3, 24, 24);
-      ctx.fillStyle = ink;
-      ctx.font = `600 27px ${fontFamily}`;
-      ctx.fillText(level.label, x + 37, legendTop, legendWidth - 49);
-      ctx.fillStyle = muted;
-      ctx.font = `500 25px ${fontFamily}`;
-      ctx.fillText(`${level.value} 分 · ${counts[level.value] ?? 0} 个地区`, x, legendTop + 45, legendWidth - 12);
-    }
+    ctx.strokeStyle = theme.lineStrong;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(margin, mapTop, mapWidth, mapHeight);
+    drawShareLegend(ctx, { mapLeft: margin, mapTop, mapWidth, mapHeight, inset, theme, levels, counts });
 
     return canvas;
   }

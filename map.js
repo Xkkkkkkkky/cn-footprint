@@ -328,7 +328,6 @@
 
     setMode(mode) {
       this.mode = mode;
-      this.canvas.dataset.mode = mode;
       this.updateCursor();
     }
 
@@ -433,14 +432,20 @@
       const scale = current
         ? Math.min(targetCanvas.width / viewport.width, targetCanvas.height / viewport.height)
         : Math.min(targetCanvas.width, targetCanvas.height) / 850;
-      if (scale <= 0) return;
+      if (scale <= 0) return null;
 
       const width = targetCanvas.width / scale;
       const height = targetCanvas.height / scale;
       const view = current
         ? this.view(viewport.width, viewport.height)
         : this.baseView(width, height);
-      this.draw(context, width, height, scale, scale, view, current ? this.zoomLevel : 1, false);
+      const inset = this.draw(context, width, height, scale, scale, view, current ? this.zoomLevel : 1, false);
+      return inset && {
+        left: inset.left * scale,
+        top: inset.top * scale,
+        width: inset.width * scale,
+        height: inset.height * scale,
+      };
     }
 
     draw(context, width, height, scaleX, scaleY, view, zoomLevel, interactive) {
@@ -453,6 +458,7 @@
       const inset = this.inset(width, height, zoomLevel, interactive);
       if (inset) this.drawInset(context, inset, interactive);
       context.restore();
+      return inset;
     }
 
     drawMap(context, width, height, view, inset, interactive) {
@@ -473,7 +479,7 @@
       context.lineJoin = "round";
       context.lineCap = "round";
       context.strokeStyle = this.theme.grid;
-      context.lineWidth = 0.7 / scale;
+      context.lineWidth = 0.76 / scale;
       context.setLineDash([0.5 / scale, 3 / scale]);
       context.stroke(inset ? this.insetGrid : this.mainGrid);
       context.setLineDash([]);
@@ -487,7 +493,7 @@
       }
 
       context.strokeStyle = this.theme.region;
-      context.lineWidth = (inset ? 0.37 : 0.62) / scale;
+      context.lineWidth = (inset ? 0.45 : 0.76) / scale;
       for (const region of regions) context.stroke(region[pathKey]);
 
       context.strokeStyle = this.theme.boundary;
@@ -596,10 +602,6 @@
       canvas.addEventListener("pointerleave", (event) => {
         if (!this.pointers.size) this.updateHover(null, this.pointerPoint(event));
       });
-      canvas.addEventListener("touchmove", (event) => {
-        // Keep two-finger translation inside the map even when CSS allows vertical page panning.
-        if (event.targetTouches.length > 1 && event.cancelable) event.preventDefault();
-      }, { passive: false });
       canvas.addEventListener("contextmenu", (event) => event.preventDefault());
       canvas.addEventListener("wheel", (event) => {
         event.preventDefault();
@@ -642,9 +644,7 @@
       }
 
       const action = event.button !== 0 ? "pan" : this.mode;
-      const allowPagePan = event.pointerType === "touch" && action === "select" &&
-        getComputedStyle(this.canvas).touchAction === "pan-y";
-      this.gesture = { id: event.pointerId, action, start: point, last: point, moved: false, allowPagePan, painted: new Set() };
+      this.gesture = { id: event.pointerId, action, start: point, last: point, moved: false, painted: new Set() };
       if (action === "brush" && event.pointerType !== "touch") this.paint(point);
     }
 
@@ -670,14 +670,9 @@
       const gesture = this.gesture;
       if (gesture?.id === event.pointerId) {
         const { start, last, action } = gesture;
-        if (action === "scroll") return;
         const dx = point.x - start.x;
         const dy = point.y - start.y;
         if (gesture.moved || Math.hypot(dx, dy) >= 4) {
-          if (!gesture.moved && gesture.allowPagePan && Math.abs(dy) >= Math.abs(dx)) {
-            gesture.action = "scroll";
-            return;
-          }
           const previous = gesture.moved ? last : start;
           gesture.moved = true;
           if (action === "brush") this.paintBetween(previous, point);
