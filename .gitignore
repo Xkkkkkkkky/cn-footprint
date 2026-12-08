@@ -1,2 +1,7 @@
 # Keep README, docs and analysis metadata trackable.
 AGENTS.md
+# Local OSM inputs and generated traffic assets.
+*.osm.pbf
+*.osm.pbf.part
+*.osm.pbf.md5
+/data/transport/

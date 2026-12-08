@@ -12,7 +12,6 @@
   const sansha = "460300";
   const southCutoff = 18;
   const attributionHeight = 22;
-  const fonts = '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
 
   function project(lon, lat) {
     const angle = cone * (lon - 105) * radians;
@@ -182,6 +181,13 @@
 
   function mapPoint(x, y, view, width, height) {
     return [(x - width / 2) / view.scale + view.x, (y - height / 2) / view.scale + view.y];
+  }
+
+  function viewBounds(width, height, view) {
+    return [
+      ...mapPoint(-2, -2, view, width, height),
+      ...mapPoint(width + 2, height + 2, view, width, height),
+    ];
   }
 
   class ChinaFootprintMap {
@@ -425,7 +431,13 @@
       });
     }
 
-    render(targetCanvas, { scope = "full" } = {}) {
+    transportView(scope = "current") {
+      if (scope === "full") return { bounds: this.mainExtent, zoom: 1 };
+      const { width, height } = this.size();
+      return { bounds: viewBounds(width, height, this.view(width, height)), zoom: this.zoomLevel };
+    }
+
+    render(targetCanvas, { scope = "full", transportItems = [] } = {}) {
       const context = targetCanvas.getContext("2d");
       const current = scope === "current";
       const viewport = current ? this.size() : { width: 850, height: 850 };
@@ -439,7 +451,8 @@
       const view = current
         ? this.view(viewport.width, viewport.height)
         : this.baseView(width, height);
-      const inset = this.draw(context, width, height, scale, scale, view, current ? this.zoomLevel : 1, false);
+      const inset = this.draw(context, width, height, scale, scale, view,
+        current ? this.zoomLevel : 1, false, transportItems);
       return inset && {
         left: inset.left * scale,
         top: inset.top * scale,
@@ -448,24 +461,24 @@
       };
     }
 
-    draw(context, width, height, scaleX, scaleY, view, zoomLevel, interactive) {
+    draw(context, width, height, scaleX, scaleY, view, zoomLevel, interactive, transportItems = []) {
+      const visible = viewBounds(width, height, view);
+      const lines = interactive
+        ? this.options.transportItems?.({ bounds: visible, zoom: zoomLevel }) ?? []
+        : transportItems;
       context.save();
       context.setTransform(scaleX, 0, 0, scaleY, 0, 0);
       context.fillStyle = this.theme.water;
       context.fillRect(0, 0, width, height);
-      this.drawMap(context, width, height, view, false, interactive);
+      this.drawMap(context, width, height, view, false, interactive, visible, lines, zoomLevel);
       this.drawLabels(context, width, height, view, zoomLevel);
       const inset = this.inset(width, height, zoomLevel, interactive);
-      if (inset) this.drawInset(context, inset, interactive);
+      if (inset) this.drawInset(context, inset, interactive, lines);
       context.restore();
       return inset;
     }
 
-    drawMap(context, width, height, view, inset, interactive) {
-      const visible = [
-        ...mapPoint(-2, -2, view, width, height),
-        ...mapPoint(width + 2, height + 2, view, width, height),
-      ];
+    drawMap(context, width, height, view, inset, interactive, visible, lines, zoomLevel) {
       const scale = view.scale;
       const pathKey = inset ? "path" : "mainPath";
       const boundsKey = inset ? "extent" : "mainExtent";
@@ -491,6 +504,8 @@
         context.fillStyle = this.options.colors[rating] ?? this.theme.land;
         context.fill(region[pathKey], "evenodd");
       }
+
+      if (lines.length) this.drawTransport(context, visible, scale, lines, zoomLevel);
 
       context.strokeStyle = this.theme.region;
       context.lineWidth = (inset ? 0.45 : 0.76) / scale;
@@ -524,15 +539,43 @@
       context.restore();
     }
 
+    drawTransport(context, visible, scale, items, zoomLevel) {
+      for (const name of ["highway", "rail"]) {
+        const layer = items.filter((item) => item.name === name &&
+          (!item.bounds || boundsIntersect(visible, item.bounds)));
+        const width = name === "highway" ? 1.45 : 1.15;
+        const color = name === "highway" ? this.theme.highway : this.theme.rail;
+        const passes = zoomLevel >= 2.5 ? [true, false] : [false];
+        for (const casing of passes) {
+          context.strokeStyle = casing ? this.theme.transportCasing : color;
+          for (const item of layer) {
+            context.save();
+            if (item.clip) {
+              const [left, top, right, bottom] = item.clip;
+              context.beginPath();
+              context.rect(left, top, right - left, bottom - top);
+              context.clip();
+            }
+            for (const [path, lineWidth] of [[item.links, 0.78], [item.main, width]]) {
+              if (!path) continue;
+              context.lineWidth = (lineWidth + (casing ? 1.1 : 0)) / scale;
+              context.stroke(path);
+            }
+            context.restore();
+          }
+        }
+      }
+    }
+
     drawLabels(context, width, height, view, zoomLevel) {
       const detailed = zoomLevel >= 2.5;
       const labels = detailed ? this.regions : this.provinces;
-      const fontSize = detailed ? 10 : Math.max(9, Math.min(14, width / 53));
+      const fontSize = detailed ? 11 : Math.max(10, Math.min(14, width / 53));
       const occupied = [];
       context.save();
       context.textAlign = "center";
       context.textBaseline = "middle";
-      context.font = (detailed ? "500 " : "600 ") + fontSize + "px " + fonts;
+      context.font = `${detailed ? 500 : 600} ${fontSize}px ${this.theme.mapFontFamily}`;
       context.fillStyle = this.theme.label;
       context.strokeStyle = this.theme.halo;
       context.lineJoin = "round";
@@ -557,7 +600,7 @@
       context.restore();
     }
 
-    drawInset(context, box, interactive) {
+    drawInset(context, box, interactive, lines) {
       const { left, top, width, height, titleHeight, view } = box;
       const mapHeight = height - titleHeight;
       context.save();
@@ -569,7 +612,8 @@
       context.beginPath();
       context.rect(0, 0, width, mapHeight);
       context.clip();
-      this.drawMap(context, width, mapHeight, view, true, interactive);
+      this.drawMap(context, width, mapHeight, view, true, interactive,
+        viewBounds(width, mapHeight, view), lines, 1);
       context.restore();
 
       context.lineWidth = 0.8;
@@ -582,7 +626,7 @@
       context.fillStyle = this.theme.label;
       context.textAlign = "center";
       context.textBaseline = "middle";
-      context.font = "600 " + (titleHeight < 20 ? 9 : 11) + "px " + fonts;
+      context.font = `600 ${titleHeight < 20 ? 10 : 12}px ${this.theme.mapFontFamily}`;
       context.fillText("南海诸岛", width / 2, height - titleHeight / 2);
       context.restore();
     }

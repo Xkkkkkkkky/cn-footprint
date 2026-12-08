@@ -22,6 +22,7 @@
   <script defer src="./data/atlas-data.js"></script>
   <script defer src="./map.js"></script>
   <script defer src="./io.js"></script>
+  <script defer src="./transport.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
@@ -71,7 +72,12 @@
               <button class="button mode-button" type="button" data-mode="select" aria-label="点选打分" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-cursor"></use></svg>点选</button>
               <button class="button mode-button" type="button" data-mode="brush" aria-label="画笔涂色" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-brush"></use></svg>画笔</button>
             </div>
+            <div class="segmented transport-controls" role="group" aria-label="交通图层">
+              <button class="button mode-button" type="button" data-transport-layer="rail" aria-pressed="false"><span class="transport-swatch" aria-hidden="true"></span>铁路</button>
+              <button class="button mode-button" type="button" data-transport-layer="highway" aria-pressed="false"><span class="transport-swatch" aria-hidden="true"></span>高速公路</button>
+            </div>
           </div>
+          <p class="transport-status" id="transport-status" role="status" hidden></p>
           <p class="sr-only" id="mode-hint" aria-live="polite">点击地图或从地区列表选一处打分。</p>
         </div>
 
@@ -107,7 +113,10 @@
           <section class="legend-panel" aria-label="到访等级">
             <div class="legend" id="legend" role="group" aria-label="选择画笔等级，各档计数"></div>
           </section>
-          <a class="map-source" href="https://datav.aliyun.com/portal/school/atlas/area_selector" target="_blank" rel="noopener noreferrer">地图数据来自 <span>DataV.GeoAtlas</span></a>
+          <div class="map-sources">
+            <a class="map-source" href="https://datav.aliyun.com/portal/school/atlas/area_selector" target="_blank" rel="noopener noreferrer">地图数据来自 <span>DataV.GeoAtlas</span></a>
+            <a class="map-source" id="transport-source" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" hidden>© <span>OpenStreetMap</span></a>
+          </div>
         </div>
         <div class="map-tooltip" id="tooltip" hidden></div>
         <section class="region-picker" id="region-picker" role="dialog" aria-labelledby="picker-title" hidden>
@@ -137,7 +146,7 @@
           </div>
           <div class="summary-value">
             <span class="summary-label">已标注地区</span>
-            <p><strong id="visited">0</strong><button class="region-total" id="region-total" type="button" data-dialog="map-info-dialog" aria-haspopup="dialog" title="边界与统计"></button></p>
+            <p><strong id="visited">0</strong><button class="region-total" id="region-total" type="button" data-dialog="map-info-dialog" aria-haspopup="dialog" title="边界与统计">/ <span id="region-total-value"></span></button></p>
           </div>
         </div>
         <div class="progress-caption"><span>足迹覆盖率</span><span id="percent">0%</span></div>

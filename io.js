@@ -249,7 +249,7 @@
   }
 
   function renderShareCard({
-    map, theme, title, scope, levels, counts, score, total, marked, viewWidth, viewHeight,
+    map, theme, title, scope, levels, counts, score, total, marked, viewWidth, viewHeight, transportItems = [],
   }) {
     const width = 1600;
     const margin = 60;
@@ -262,7 +262,7 @@
     const mapTop = 190;
     const canvas = document.createElement("canvas");
     canvas.width = width;
-    canvas.height = mapTop + mapHeight + margin;
+    canvas.height = mapTop + mapHeight + margin + (transportItems.length ? 30 : 0);
 
     const ctx = canvas.getContext("2d");
     const { fontFamily = "serif", ink, muted } = theme;
@@ -284,12 +284,19 @@
     const mapCanvas = document.createElement("canvas");
     mapCanvas.width = mapWidth;
     mapCanvas.height = mapHeight;
-    const inset = map.render(mapCanvas, { scope });
+    const inset = map.render(mapCanvas, { scope, transportItems });
     ctx.drawImage(mapCanvas, margin, mapTop);
     ctx.strokeStyle = theme.lineStrong;
     ctx.lineWidth = 1.2;
     ctx.strokeRect(margin, mapTop, mapWidth, mapHeight);
     drawShareLegend(ctx, { mapLeft: margin, mapTop, mapWidth, mapHeight, inset, theme, levels, counts });
+    if (transportItems.length) {
+      ctx.fillStyle = muted;
+      ctx.font = `500 22px ${fontFamily}`;
+      ctx.textBaseline = "top";
+      ctx.fillText("© OpenStreetMap contributors · openstreetmap.org/copyright",
+        margin, mapTop + mapHeight + 21, mapWidth);
+    }
 
     return canvas;
   }

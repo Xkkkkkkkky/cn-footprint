@@ -1,0 +1,66 @@
+name: 发布足迹地图
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: 安装地图构建依赖
+        run: python -m pip install -r tools/requirements-transport.txt
+      - name: 获取并校验 OSM 数据
+        shell: bash
+        run: |
+          set -euo pipefail
+          inputs="$RUNNER_TEMP/osm-inputs"
+          mkdir -p "$inputs"
+          for region in china taiwan; do
+            name="$region-latest.osm.pbf"
+            url="https://download.geofabrik.de/asia/$name"
+            checksum="$(curl -fsSL --retry 3 "$url.md5" | awk '{print $1}')"
+            curl -fsSL --retry 3 -o "$inputs/$name" "$url"
+            printf '%s  %s\n' "$checksum" "$inputs/$name" | md5sum -c -
+          done
+      - name: 构建静态网站
+        shell: bash
+        run: |
+          set -euo pipefail
+          inputs="$RUNNER_TEMP/osm-inputs"
+          site="$RUNNER_TEMP/pages-site"
+          mkdir -p "$site/data"
+          python tools/build-transport.py \
+            --china "$inputs/china-latest.osm.pbf" \
+            --taiwan "$inputs/taiwan-latest.osm.pbf" \
+            --output "$site/data/transport"
+          cp index.html styles.css map.js transport.js io.js app.js LICENSE "$site/"
+          cp data/atlas-data.js "$site/data/"
+          cp -R fonts "$site/"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/pages-site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 部署 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

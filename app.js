@@ -34,6 +34,13 @@
   const listContext = $("list-context");
   const searchInput = $("search");
   const dataMenu = $("data-menu");
+  const transport = window.ChinaFootprintTransport ? new window.ChinaFootprintTransport() : null;
+  const transportLayers = new Set();
+  const transportButtons = [...document.querySelectorAll("[data-transport-layer]")];
+  const transportSource = $("transport-source");
+  const transportStatus = $("transport-status");
+  let transportTimer;
+  let transportRequest;
   const regions = new Map(atlas.regions.map((region) => [region.id, region]));
   const provinces = new Map(atlas.provinces.map((province) => [province.id, { ...province, regions: [] }]));
   for (const region of regions.values()) provinces.get(region.province).regions.push(region);
@@ -80,11 +87,89 @@
       scheduleRender();
     },
     onHover: showTooltip,
+    transportItems: (view) => transport?.drawItems(view, [...transportLayers]) ?? [],
     onViewChange: () => {
       tooltip.hidden = true;
       if (selected !== null) closePicker();
+      if (transportLayers.size) queueTransport();
+      if (exportDialog.open && exportScope.value === "current") queueExport();
     },
   });
+
+  // Each family is a single variable font, so one load covers all its Canvas weights.
+  const exportFontsReady = Promise.all([
+    loadCanvasFont(theme.fontFamily),
+    loadCanvasFont(theme.mapFontFamily).then((loaded) => {
+      if (loaded) map.redraw();
+    }),
+  ]);
+
+  function loadCanvasFont(fontFamily) {
+    return document.fonts.load(`600 16px ${fontFamily}`, "南海诸岛").then(
+      (faces) => faces.length > 0,
+      () => false,
+    );
+  }
+
+  function setTransportStatus(message) {
+    transportStatus.textContent = message;
+    transportStatus.hidden = !message;
+  }
+
+  function displayTransportSelection() {
+    for (const button of transportButtons) {
+      button.setAttribute("aria-pressed", String(transportLayers.has(button.dataset.transportLayer)));
+    }
+    if (!transportLayers.size) transportSource.hidden = true;
+  }
+
+  async function loadVisibleTransport(layers, controller) {
+    const { signal } = controller;
+    try {
+      if (!transport) throw new Error("交通图层组件未载入。");
+      const result = await transport.load(map.transportView(), layers, {
+        signal,
+        onUpdate: () => {
+          transportSource.hidden = false;
+          map.redraw();
+        },
+      });
+      if (signal.aborted) return;
+      map.redraw();
+      setTransportStatus(result.failed ? "部分交通线路暂不可用，移动地图或重新打开图层可重试。" : "");
+    } catch (error) {
+      if (signal.aborted) return;
+      transportLayers.clear();
+      displayTransportSelection();
+      map.redraw();
+      setTransportStatus(error.message || "交通图层暂不可用，重新打开可重试。");
+    }
+  }
+
+  function queueTransport(delay = 100) {
+    window.clearTimeout(transportTimer);
+    transportRequest?.abort();
+    if (!transportLayers.size) {
+      setTransportStatus("");
+      return;
+    }
+    if (delay === 0) setTransportStatus("正在加载交通图层…");
+    const controller = new AbortController();
+    const layers = [...transportLayers];
+    transportRequest = controller;
+    transportTimer = window.setTimeout(() => loadVisibleTransport(layers, controller), delay);
+  }
+
+  for (const button of transportButtons) {
+    button.addEventListener("click", () => {
+      const layer = button.dataset.transportLayer;
+      if (transportLayers.has(layer)) transportLayers.delete(layer);
+      else transportLayers.add(layer);
+      displayTransportSelection();
+      map.redraw();
+      queueTransport(0);
+    });
+  }
 
   function loadThemePreference() {
     try {
@@ -114,6 +199,7 @@
     const color = (name) => styles.getPropertyValue("--" + name).trim();
     return {
       fontFamily: styles.fontFamily,
+      mapFontFamily: styles.getPropertyValue("--font-map").trim(),
       paper: color("paper"),
       surface: color("surface"),
       ink: color("ink"),
@@ -127,6 +213,9 @@
       boundary: color("map-boundary"),
       label: color("map-label"),
       halo: color("map-halo"),
+      rail: color("map-rail"),
+      highway: color("map-highway"),
+      transportCasing: color("map-transport-casing"),
     };
   }
 
@@ -325,7 +414,7 @@
     $("score").textContent = number.format(score);
     $("max-score").textContent = "/ " + number.format(total * 5);
     $("visited").textContent = number.format(marked);
-    $("region-total").textContent = "/ " + number.format(total);
+    $("region-total-value").textContent = number.format(total);
     $("marked-count").textContent = number.format(marked);
     $("coverage").max = total;
     $("coverage").value = marked;
@@ -810,6 +899,7 @@
   let exportUrl = null;
   let exportRevision = 0;
   let exportTimer = null;
+  let exportTransportRequest;
 
   function clearExport() {
     exportBlob = null;
@@ -820,14 +910,52 @@
     $("download-image").disabled = true;
   }
 
+  async function waitForExportTransport(scope) {
+    const view = map.transportView(scope);
+    const layers = [...transportLayers];
+    const controller = new AbortController();
+    const { signal } = controller;
+    exportTransportRequest = controller;
+    const timeout = window.setTimeout(() => controller.abort(), 8000);
+    const cancelled = new Promise((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+    try {
+      return await Promise.race([transport.load(view, layers, { signal }), cancelled]);
+    } catch {
+      return { items: transport.drawItems(view, layers), failed: 1 };
+    } finally {
+      window.clearTimeout(timeout);
+      if (exportTransportRequest === controller) exportTransportRequest = null;
+    }
+  }
+
+  async function waitForExportFonts() {
+    let timer;
+    const timeout = new Promise((resolve) => {
+      timer = window.setTimeout(resolve, 3000);
+    });
+    try {
+      await Promise.race([exportFontsReady, timeout]);
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
   async function generateImage(revision) {
     if (!exportDialog.open || revision !== exportRevision) return;
     const scope = exportScope.value;
     const { width, height } = canvas.getBoundingClientRect();
     try {
+      const [traffic] = await Promise.all([
+        transport && transportLayers.size ? waitForExportTransport(scope) : { items: [], failed: 0 },
+        waitForExportFonts(),
+      ]);
+      if (!exportDialog.open || revision !== exportRevision) return;
       const card = io.renderShareCard({
         map, theme, scope, title: normalizedTitle($("export-name").value),
         levels: descending.map((value) => levels[value]), ...stats(), viewWidth: width, viewHeight: height,
+        transportItems: traffic.items,
       });
       const blob = await new Promise((resolve) => card.toBlob(resolve, "image/png"));
       if (revision !== exportRevision) return;
@@ -838,7 +966,8 @@
       exportPreview.src = exportUrl;
       exportPreview.hidden = false;
       $("download-image").disabled = false;
-      formMessage("export-message", "");
+      const notice = traffic.items.length ? "部分交通线路暂不可用，图片已按当前可用数据生成。" : "交通图层暂不可用，已生成足迹底图。";
+      formMessage("export-message", traffic.failed ? notice : "");
     } catch {
       if (revision === exportRevision) formMessage("export-message", "图片生成失败，请关闭预览后重试。", true);
     }
@@ -846,6 +975,7 @@
 
   function queueExport() {
     const revision = ++exportRevision;
+    exportTransportRequest?.abort();
     window.clearTimeout(exportTimer);
     $("download-image").disabled = true;
     formMessage("export-message", "正在生成预览…");
@@ -886,6 +1016,7 @@
   exportDialog.addEventListener("close", () => {
     if (exportDialog.open) return;
     exportRevision += 1;
+    exportTransportRequest?.abort();
     window.clearTimeout(exportTimer);
     clearExport();
   });
