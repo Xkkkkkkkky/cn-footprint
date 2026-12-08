@@ -2,8 +2,8 @@
   "use strict";
 
   const appId = "cn-footprint";
-  const maxTrackBytes = 16 * 1024 * 1024;
-  const maxImportBytes = 64 * 1024 * 1024;
+  const maxImportMegabytes = 100;
+  const maxImportBytes = maxImportMegabytes * 1024 * 1024;
   const pointsPerBatch = 1000;
   const longitudes = new Set(["lon", "lng", "longitude", "经度"]);
   const latitudes = new Set(["lat", "latitude", "纬度"]);
@@ -156,7 +156,11 @@
   async function readTracks(files, pick, onProgress) {
     const sources = Array.from(files);
     if (sources.reduce((bytes, file) => bytes + file.size, 0) > maxImportBytes) {
-      throw new Error("所选轨迹文件合计超过 64 MB，请分批导入。");
+      const oversizedFile = sources.find((file) => file.size > maxImportBytes);
+      if (oversizedFile) {
+        throw new Error(`“${oversizedFile.name}”超过 ${maxImportMegabytes} MB，请拆分文件后导入。`);
+      }
+      throw new Error(`所选轨迹文件合计超过 ${maxImportMegabytes} MB，请分批导入。`);
     }
 
     const ids = new Set();
@@ -167,9 +171,6 @@
       const extension = file.name.split(".").pop().toLowerCase();
       if (!["gpx", "csv", "tsv"].includes(extension)) {
         throw new Error(`“${file.name}”格式不受支持，请选择 GPX、CSV 或 TSV 文件。`);
-      }
-      if (file.size > maxTrackBytes) {
-        throw new Error(`“${file.name}”超过 16 MB，请拆分文件后导入。`);
       }
 
       onProgress?.(`正在读取第 ${index + 1}/${sources.length} 个文件…`);
