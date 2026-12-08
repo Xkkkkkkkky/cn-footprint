@@ -28,7 +28,7 @@
   --map-boundary: #6b6b6b;
   --map-label: #303030;
   --map-halo: #f4f4f4;
-  --map-rail: #253b60;
+  --map-rail: #6d28d9;
   --map-highway: #a34c0e;
   --map-transport-casing: #ffffffe0;
   --page-width: 1660px;
@@ -59,7 +59,7 @@
   --map-boundary: #999999;
   --map-label: #e2e2e2;
   --map-halo: #292929;
-  --map-rail: #c6d3e8;
+  --map-rail: #c490ff;
   --map-highway: #f3a451;
   --map-transport-casing: #1c1c1cdb;
 }
