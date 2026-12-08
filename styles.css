@@ -325,6 +325,7 @@ p, h1, h2 { margin: 0; }
   pointer-events: auto;
 }
 .map-source span { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.map-sources:has(#transport-source:not([hidden])) .map-source::after { content: "."; }
 .map-tooltip { position: absolute; z-index: 2; max-width: calc(100% - 20px); padding: 7px 9px; background: var(--ink); color: var(--surface); font-size: .8125rem; font-weight: 600; pointer-events: none; }
 .region-picker {
   position: absolute;

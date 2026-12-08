@@ -291,14 +291,14 @@
     ctx.lineWidth = 1.2;
     ctx.strokeRect(margin, mapTop, mapWidth, mapHeight);
     drawShareLegend(ctx, { mapLeft: margin, mapTop, mapWidth, mapHeight, inset, theme, levels, counts });
-    const credits = ["Map data from DataV.GeoAtlas (2021.5)"];
+    let credits = "Map data from DataV.GeoAtlas (2021.5)";
     if (transportItems.length) {
-      credits.push("Transport data © OpenStreetMap contributors");
+      credits += ". Transport data © OpenStreetMap contributors.";
     }
     ctx.fillStyle = muted;
     ctx.font = `500 22px ${fontFamily}`;
     ctx.textBaseline = "top";
-    ctx.fillText(credits.join(" . "), margin, mapTop + mapHeight + 21, mapWidth);
+    ctx.fillText(credits, margin, mapTop + mapHeight + 21, mapWidth);
 
     return canvas;
   }
