@@ -293,7 +293,7 @@
     drawShareLegend(ctx, { mapLeft: margin, mapTop, mapWidth, mapHeight, inset, theme, levels, counts });
     const credits = ["Map data from DataV.GeoAtlas (2021.5)"];
     if (transportItems.length) {
-      credits.push("Transport data © OpenStreetMap contributors (ODbL 1.0)");
+      credits.push("Transport data © OpenStreetMap contributors");
     }
     ctx.fillStyle = muted;
     ctx.font = `500 22px ${fontFamily}`;
