@@ -22,8 +22,8 @@
 
 ## 说明
 
-- **统计口径**：共 476 个可标注地区（333 个地级行政区、30 个省直辖县级单位、86 个直辖市区县、27 个港澳台分区）。
-- **本地隐私**：足迹评分、GPS 文件与备份均在浏览器本地处理；交通图层仅从同源静态文件加载。
+- **统计**：共 476 个可标注地区（333 个地级行政区、30 个省直辖县级单位、86 个直辖市区县、27 个港澳台分区）。
+- **隐私**：足迹、GPS 文件与备份均在浏览器本地处理。
 
 ## 数据构建与部署
 
@@ -53,7 +53,7 @@ python3 -m venv /tmp/cn-footprint-transport-venv
 python3 -m http.server --bind 127.0.0.1 8000
 ```
 
-启动后打开 [http://127.0.0.1:8000/](http://127.0.0.1:8000/) 即可查看。图层默认输出至 `data/transport/`，沿用底图 Albers 投影并在清单中记录快照与坐标参数：大陆区域默认转为 GCJ-02、台湾区域保持 WGS84。
+启动后打开 [http://127.0.0.1:8000/](http://127.0.0.1:8000/) 即可查看。图层默认输出至 `data/transport/`，沿用底图 Albers 投影。
 
 ## 项目结构
 
@@ -75,9 +75,9 @@ python3 -m http.server --bind 127.0.0.1 8000
 ## 参考与致谢
 
 - 参考来源1：[china-ex（中国制霸生成器）](https://github.com/itorr/china-ex)
-- 参考来源2：[制县传说](https://zhung.com.tw/japanex/)
+- 参考来源2：[日本市区町村制霸地图](https://github.com/ZJLX78/All-Japan-Municipality-Footprint)
 - 地图数据：[阿里云 DataV.GeoAtlas](https://datav.aliyun.com/portal/school/atlas/area_selector)
-- 交通数据：OpenStreetMap [ODbL](https://www.openstreetmap.org/copyright) 提供
+- 交通数据：OpenStreetMap [ODbL](https://www.openstreetmap.org/copyright) 
 - 字体：Noto Serif SC 与 Noto Sans SC（[Noto CJK](https://github.com/notofonts/noto-cjk) · [SIL Open Font License](fonts/)）
 
 ## AI声明
