@@ -507,12 +507,13 @@
 
       if (lines.length) this.drawTransport(context, visible, scale, lines, zoomLevel);
 
+      const boundaryScale = lines.length ? 1.25 : 1;
       context.strokeStyle = this.theme.region;
-      context.lineWidth = (inset ? 0.45 : 0.76) / scale;
+      context.lineWidth = (inset ? 0.45 : 0.76) * boundaryScale / scale;
       for (const region of regions) context.stroke(region[pathKey]);
 
       context.strokeStyle = this.theme.boundary;
-      context.lineWidth = (inset ? 0.6 : 1.05) / scale;
+      context.lineWidth = (inset ? 0.6 : 1.05) * boundaryScale / scale;
       for (const province of provinces) context.stroke(province[pathKey]);
 
       if (inset && this.sea) {
@@ -540,6 +541,8 @@
     }
 
     drawTransport(context, visible, scale, items, zoomLevel) {
+      context.save();
+      context.globalAlpha *= 0.42;
       for (const name of ["highway", "rail"]) {
         const layer = items.filter((item) => item.name === name &&
           (!item.bounds || boundsIntersect(visible, item.bounds)));
@@ -565,6 +568,7 @@
           }
         }
       }
+      context.restore();
     }
 
     drawLabels(context, width, height, view, zoomLevel) {
