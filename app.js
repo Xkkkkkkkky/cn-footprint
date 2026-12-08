@@ -291,9 +291,7 @@
   }
 
   function renderSaveStatus() {
-    const status = $("save-status");
-    status.toggleAttribute("data-error", !storageAvailable);
-    status.lastElementChild.textContent = storageAvailable ? "数据本地储存" : "自动保存不可用";
+    $("save-status").hidden = storageAvailable;
   }
 
   function writeRating(id, value) {

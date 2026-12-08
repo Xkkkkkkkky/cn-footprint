@@ -263,7 +263,7 @@
     const mapTop = 190;
     const canvas = document.createElement("canvas");
     canvas.width = width;
-    canvas.height = mapTop + mapHeight + margin + (transportItems.length ? 30 : 0);
+    canvas.height = mapTop + mapHeight + margin;
 
     const ctx = canvas.getContext("2d");
     const { fontFamily = "serif", ink, muted } = theme;
@@ -291,13 +291,14 @@
     ctx.lineWidth = 1.2;
     ctx.strokeRect(margin, mapTop, mapWidth, mapHeight);
     drawShareLegend(ctx, { mapLeft: margin, mapTop, mapWidth, mapHeight, inset, theme, levels, counts });
+    const credits = ["Map data from DataV.GeoAtlas (2021.5)"];
     if (transportItems.length) {
-      ctx.fillStyle = muted;
-      ctx.font = `500 22px ${fontFamily}`;
-      ctx.textBaseline = "top";
-      ctx.fillText("© OpenStreetMap contributors · openstreetmap.org/copyright",
-        margin, mapTop + mapHeight + 21, mapWidth);
+      credits.push("Transport data © OpenStreetMap contributors (ODbL 1.0)");
     }
+    ctx.fillStyle = muted;
+    ctx.font = `500 22px ${fontFamily}`;
+    ctx.textBaseline = "top";
+    ctx.fillText(credits.join(" . "), margin, mapTop + mapHeight + 21, mapWidth);
 
     return canvas;
   }

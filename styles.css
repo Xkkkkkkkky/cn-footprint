@@ -403,10 +403,9 @@ p, h1, h2 { margin: 0; }
 .summary-panel { padding-block: 2px 14px; border-bottom: 1px solid var(--line); }
 .summary-head { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
 .summary-head h2 { font-size: 1rem; font-weight: 650; }
-.save-note { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: .75rem; }
-.save-note .icon { width: 14px; height: 14px; color: var(--muted); }
-.save-note[data-error] .icon { display: none; }
-.save-note[data-error] { color: var(--ink); font-weight: 600; }
+.summary-link { color: var(--muted); font-size: .75rem; }
+.summary-link:hover { color: var(--ink); }
+.save-note { margin-top: 6px; color: var(--ink); font-size: .75rem; font-weight: 600; }
 .summary-values { display: grid; grid-template-columns: 1fr 1fr; margin-top: 12px; }
 .summary-value + .summary-value { padding-left: 14px; border-left: 1px solid var(--line); }
 .summary-label { color: var(--muted); font-size: .8125rem; }

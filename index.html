@@ -46,7 +46,6 @@
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M4 15v4h16v-4M12 15V4m-5 5 5-5 5 5"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M4 15v4h16v-4M12 4v11m-5-5 5 5 5-5"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></symbol>
-    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
   </svg>
 
   <main class="workspace">
@@ -114,8 +113,8 @@
             <div class="legend" id="legend" role="group" aria-label="选择画笔等级，各档计数"></div>
           </section>
           <div class="map-sources">
-            <a class="map-source" href="https://datav.aliyun.com/portal/school/atlas/area_selector" target="_blank" rel="noopener noreferrer">地图数据来自 <span>DataV.GeoAtlas</span></a>
-            <a class="map-source" id="transport-source" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" hidden>© <span>OpenStreetMap</span></a>
+            <a class="map-source" href="https://datav.aliyun.com/portal/school/atlas/area_selector" target="_blank" rel="noopener noreferrer">Map data from <span>DataV.GeoAtlas</span> (2021.5)</a>
+            <a class="map-source" id="transport-source" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" hidden>. Transport data © <span>OpenStreetMap contributors </span> (ODbL 1.0)</a>
           </div>
         </div>
         <div class="map-tooltip" id="tooltip" hidden></div>
@@ -137,8 +136,9 @@
       <section class="summary-panel" aria-labelledby="summary-title">
         <div class="summary-head">
           <h2 id="summary-title">统计</h2>
-          <span class="save-note" id="save-status"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg><span>数据本地储存</span></span>
+          <a class="summary-link" href="https://github.com/Xkkkkkkkky/cn-footprint" target="_blank" rel="noopener noreferrer" aria-label="项目 GitHub 仓库">GitHub</a>
         </div>
+        <p class="save-note" id="save-status" role="status" hidden>自动保存不可用</p>
         <div class="summary-values">
           <div class="summary-value">
             <span class="summary-label">总分</span>
